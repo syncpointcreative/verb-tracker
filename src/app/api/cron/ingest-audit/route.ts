@@ -25,11 +25,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { parseFilename, inferStage } from '@/lib/parser'
-import { SLACK_CHANNEL_ID, ASSET_NEEDS_CHANNEL_ID } from '@/lib/constants'
+import { SLACK_CHANNEL_ID, ASSET_NEEDS_CHANNEL_ID, APPROVERS } from '@/lib/constants'
 import { refreshDeliveredCount } from '@/lib/deliveries'
 
-// Libby's Slack user ID — only her reactions count as approvals (matches /api/slack)
-const LIBBY_USER_ID = 'U0B608MGUPJ'
 const LOOKBACK_HOURS = 72
 
 interface SlackReaction { name: string; users?: string[]; count: number }
@@ -42,11 +40,11 @@ type Approval =
   | null
 
 function approvalFromReactions(reactions: SlackReaction[] | undefined): Approval {
-  const byLibby = (name: string) =>
-    reactions?.some(r => r.name === name && (r.users?.includes(LIBBY_USER_ID) ?? false)) ?? false
-  if (byLibby('x')) return { kind: 'remove' }
-  if (byLibby('white_check_mark')) return { kind: 'approve', status: 'Ready to Upload', ad_only: false }
-  if (byLibby('heavy_check_mark')) return { kind: 'approve', status: 'Ready to Upload', ad_only: true }
+  const byApprover = (name: string) =>
+    reactions?.some(r => r.name === name && r.users?.some(u => APPROVERS.includes(u))) ?? false
+  if (byApprover('x')) return { kind: 'remove' }
+  if (byApprover('white_check_mark')) return { kind: 'approve', status: 'Ready to Upload', ad_only: false }
+  if (byApprover('heavy_check_mark')) return { kind: 'approve', status: 'Ready to Upload', ad_only: true }
   return null
 }
 
