@@ -6,13 +6,16 @@
  * 1. message / file_shared  — ingest new assets from #creative-asset-submissions-only
  * 2. message (subtype: message_deleted) — mark assets as "Removed by Request"
  * 3. reaction_added
- *      ✅ from Libby → queue file for Drive upload + create Monday item
- *      ✔️ from Libby → queue file for Drive upload only (ad_only, no Monday item)
- *      ❌ from Libby → mark asset "Removed by Request" + cancel any pending Drive queue entry
+ *      ✅ from an approver → queue file for Drive upload + create Monday item
+ *      ✔️ from an approver → queue file for Drive upload only (ad_only, no Monday item)
+ *      ❌ from an approver → mark asset "Removed by Request" + cancel any pending Drive queue entry
+ * 4. reaction_removed
+ *      ✅ removed by an approver → revert an erroneous approval (back to Pending Review,
+ *      ad_only, and cancel the Drive upload) so it stops counting toward the asset counter
  *
  * Slack setup:
  *   1. Enable "Event Subscriptions" in your Slack app config
- *   2. Subscribe to bot events: message.channels, reaction_added
+ *   2. Subscribe to bot events: message.channels, reaction_added, reaction_removed
  *   3. Set the Request URL to: https://<your-domain>/api/slack
  *   4. Add SLACK_SIGNING_SECRET + SLACK_BOT_TOKEN to your Vercel env vars
  */
@@ -21,7 +24,7 @@ import { createHmac, timingSafeEqual } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { parseFilename, inferStage, validateFilename } from '@/lib/parser'
-import { SLACK_CHANNEL_ID, SLACK_WORKSPACE_URL } from '@/lib/constants'
+import { SLACK_CHANNEL_ID, SLACK_WORKSPACE_URL, APPROVERS } from '@/lib/constants'
 import { refreshDeliveredCount, checkAndApplyQuotaRollover } from '@/lib/deliveries'
 import {
   findBoardByName,
@@ -32,12 +35,6 @@ import {
   type MondayBoard,
   type MondayUser,
 } from '@/lib/monday'
-
-// Approvers whose reactions gate the pipeline (App status, Monday, Drive).
-// Libby is primary; Mia is the backup approver when Libby is out.
-const LIBBY_USER_ID = 'U0B608MGUPJ'
-const MIA_USER_ID   = 'U0B66R3AJVC'
-const APPROVERS = [LIBBY_USER_ID, MIA_USER_ID]
 
 // ─── Slack signature verification ────────────────────────────────────────────
 
@@ -418,6 +415,50 @@ export async function POST(req: NextRequest) {
             // sub-select file IDs via a raw match isn't available, so we fetch them first
             await getFileIdsForMessage(messageTs)
           )
+      }
+    }
+    return NextResponse.json({ ok: true })
+  }
+
+  // ─── reaction_removed: undo an erroneous ✅ before it counts ──────────────
+  if (event.type === 'reaction_removed') {
+    const reaction    = event.reaction as string | undefined
+    const userId      = event.user as string | undefined
+    const item        = event.item as Record<string, unknown> | undefined
+    const itemChannel = item?.channel as string | undefined
+    const messageTs   = item?.ts as string | undefined
+
+    if (
+      userId && APPROVERS.includes(userId) && reaction === 'white_check_mark' &&
+      itemChannel === SLACK_CHANNEL_ID && messageTs
+    ) {
+      const supabase = createServerClient()
+
+      // Only revert assets still sitting exactly where the ✅ left them —
+      // if anything else already moved them on, leave that state alone.
+      const { data: reverted } = await supabase
+        .from('assets')
+        .update({ status: 'Pending Review', ad_only: true })
+        .eq('slack_message_ts', messageTs)
+        .eq('slack_channel_id', SLACK_CHANNEL_ID)
+        .eq('status', 'Ready to Upload')
+        .eq('ad_only', false)
+        .select('client_id')
+
+      if (reverted?.length) {
+        // Cancel the Drive upload if it hasn't gone out yet
+        await supabase
+          .from('drive_queue')
+          .update({ status: 'error', error: 'Approval revoked (✅ removed) before upload' })
+          .eq('status', 'pending')
+          .in('slack_file_id', await getFileIdsForMessage(messageTs))
+
+        const { data: clientRow } = await supabase
+          .from('clients')
+          .select('billing_day')
+          .eq('id', reverted[0].client_id)
+          .single()
+        await refreshDeliveredCount(supabase, reverted[0].client_id, clientRow?.billing_day ?? 1)
       }
     }
     return NextResponse.json({ ok: true })

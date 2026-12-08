@@ -56,6 +56,14 @@ export const STATUS_CONFIG: Record<AssetStatus, { bg: string; text: string; dot:
   'Removed by Request':      { bg: 'bg-gray-100',   text: 'text-gray-600',   dot: 'bg-gray-400'  },
 }
 
+// Approvers whose Slack reactions gate the asset pipeline (status, Monday, Drive, counter).
+// Libby is primary; the second ID is the backup approver when she's out.
+// Shared by /api/slack (real-time webhook) and /api/cron/ingest-audit (self-healing sweep)
+// so the two never drift out of sync on who counts as an approver.
+export const LIBBY_USER_ID = 'U0B608MGUPJ'
+export const BACKUP_APPROVER_USER_ID = 'U0B66R3AJVC' // TODO: swap to Seth's Slack member ID
+export const APPROVERS = [LIBBY_USER_ID, BACKUP_APPROVER_USER_ID]
+
 export const TARGET_ASSETS_PER_STAGE = 3
 export const EXPIRY_DAYS = 14        // assets ≤14 days (Fresh/Monitor) = covered; 15+ (Refresh Soon) = needs new creative
 export const SLACK_CHANNEL_ID = 'C0B59BHPG81'
