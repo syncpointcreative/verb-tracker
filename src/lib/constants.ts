@@ -61,7 +61,7 @@ export const STATUS_CONFIG: Record<AssetStatus, { bg: string; text: string; dot:
 // Shared by /api/slack (real-time webhook) and /api/cron/ingest-audit (self-healing sweep)
 // so the two never drift out of sync on who counts as an approver.
 export const LIBBY_USER_ID = 'U0B608MGUPJ'
-export const BACKUP_APPROVER_USER_ID = 'U0B66R3AJVC' // TODO: swap to Seth's Slack member ID
+export const BACKUP_APPROVER_USER_ID = 'U0B608JV124' // Seth — backup approver (Mia is no longer with the team)
 export const APPROVERS = [LIBBY_USER_ID, BACKUP_APPROVER_USER_ID]
 
 export const TARGET_ASSETS_PER_STAGE = 3
