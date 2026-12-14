@@ -81,6 +81,7 @@ export const CLIENT_CODES: Record<string, string> = {
   EPAT: 'E-Patrol', JUNK: 'Junkless',
   SHAME: 'Shameless',
   QCLS: 'QCLS',
+  CAMBIO: 'Cambio Roasters',
 }
 export const PRODUCT_CODES: Record<string, string> = {
   FT: 'FaceTub',
@@ -143,6 +144,8 @@ export const PRODUCT_CODES: Record<string, string> = {
   SERV: 'Service',
   // FlavCity — account-split content (routes to its own Drive subfolder, see storage.ts)
   REG: 'Main Account', MEME: 'Meme Account',
+  // Cambio Roasters
+  COL: 'Colombian', SPED: 'Special Dark', HAZE: 'Hazelnut', DON: 'Donut',
 }
 // Funnel stage codes — embedded in filename at position 3 (standard format, no TYPE)
 // Standard format: CLIENT-PRODUCT-STAGE-CREATOR-TITLE-DATE
